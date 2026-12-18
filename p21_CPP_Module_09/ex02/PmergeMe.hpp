@@ -5,8 +5,8 @@
 #include <deque>
 #include <vector>
 
-// Ayni sayi dizisini Ford-Johnson (merge-insertion) algoritmasiyla
-// iki farkli container uzerinde siralar ve surelerini karsilastirir.
+// Sorts the same sequence with the Ford-Johnson (merge-insertion) algorithm
+// on two different containers and compares how long each one takes.
 class PmergeMe {
  public:
   PmergeMe();
@@ -14,23 +14,23 @@ class PmergeMe {
   PmergeMe& operator=(const PmergeMe& other);
   ~PmergeMe();
 
-  // argv[1..argc-1] sayilari _vec ve _deq'e yazar. Gecersiz girdide false.
+  // Stores argv[1..argc-1] in _vec and _deq. Returns false on invalid input.
   bool parse(int argc, char** argv);
 
-  // Iki container'i da sirala, sonuclari ve sureleri yazdir.
+  // Sorts both containers and prints the sequences and the timings.
   void run();
 
  private:
   std::vector<int> _vec;
   std::deque<int> _deq;
 
-  // --- Ford-Johnson, std::vector uzerinde ---
+  // --- Ford-Johnson on std::vector ---
   void sortVector(std::vector<int>& v);
   void insertPendVector(std::vector<int>& chain, const std::vector<int>& pend);
   size_t binarySearchVector(const std::vector<int>& chain, int value,
                             size_t hi) const;
 
-  // --- Ford-Johnson, std::deque uzerinde (ayni algoritmanin ikizi) ---
+  // --- Ford-Johnson on std::deque (twin of the vector version) ---
   void sortDeque(std::deque<int>& d);
   void insertPendDeque(std::deque<int>& chain, const std::deque<int>& pend);
   size_t binarySearchDeque(const std::deque<int>& chain, int value,

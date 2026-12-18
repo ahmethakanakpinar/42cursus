@@ -10,8 +10,8 @@
 #include <string>
 #include <utility>
 
-// Mikrosaniye cozunurluklu saat. std::clock() cok kaba (~10 ms) kalirdi,
-// <chrono> ise C++11 oldugu icin kullanilamiyor.
+// Current wall-clock time in microseconds. <chrono> is C++11 and cannot be
+// used here; std::clock() would measure CPU time rather than elapsed time.
 static double nowMicroseconds() {
   struct timeval tv;
   gettimeofday(&tv, NULL);
@@ -19,8 +19,8 @@ static double nowMicroseconds() {
          static_cast<double>(tv.tv_usec);
 }
 
-// Token gecerli bir pozitif tamsayi mi? Sadece rakam kabul edildigi icin
-// "-1", "+5", "abc", "3.5" hepsi elenir. Tasma da burada yakalanir.
+// Is the token a valid positive integer? Only digits are accepted, so "-1",
+// "+5", "abc" and "3.5" are all rejected. Values above INT_MAX are caught here.
 static bool parseNumber(const char* token, int& value) {
   std::string s(token);
   if (s.empty()) {
@@ -57,8 +57,8 @@ PmergeMe& PmergeMe::operator=(const PmergeMe& other) {
 
 PmergeMe::~PmergeMe() {}
 
-// Ayni sayilar iki container'a birden yazilir; tekrar eden sayilar
-// KORUNUR, cunku girdideki eleman sayisi cikista da ayni olmali.
+// Every number goes into both containers. Duplicates are KEPT, because the
+// output must contain exactly as many elements as the input.
 bool PmergeMe::parse(int argc, char** argv) {
   if (argc < 2) {
     return false;
@@ -75,8 +75,8 @@ bool PmergeMe::parse(int argc, char** argv) {
   return true;
 }
 
-// chain[0, hi) araliginda value'nun girmesi gereken indeksi bulur.
-// Klasik ikili arama: her adimda aralik yariya iner, O(log n) karsilastirma.
+// Returns the index in chain[0, hi) where value has to be inserted.
+// Classic binary search: the range is halved at every step, O(log n) comparisons.
 size_t PmergeMe::binarySearchVector(const std::vector<int>& chain, int value,
                                     size_t hi) const {
   size_t lo = 0;
@@ -91,10 +91,11 @@ size_t PmergeMe::binarySearchVector(const std::vector<int>& chain, int value,
   return lo;
 }
 
-// pend[i], chain[i] ile eslesen kucuk deger.
-// b1 kesin a1'den kucuk oldugu icin aramasiz basa gider. Kalanlar Jacobsthal
-// sirasiyla eklenir: bu sira, her eklemede arama araliginin tam bir 2'nin
-// kuvvetine oturmasini saglar, yani karsilastirma sayisi en aza iner.
+// pend[i] is the smaller value that was paired with chain[i].
+// b1 is known to be no larger than a1, so it goes to the front without a search.
+// The rest are inserted in Jacobsthal order: this order keeps every search
+// range within 2^k - 1 elements, the most that k comparisons can handle, so
+// the number of comparisons stays minimal.
 void PmergeMe::insertPendVector(std::vector<int>& chain,
                                 const std::vector<int>& pend) {
   size_t m = pend.size();
@@ -104,19 +105,19 @@ void PmergeMe::insertPendVector(std::vector<int>& chain,
 
   chain.insert(chain.begin(), pend[0]);
 
-  // pos[i] = a_i'nin zincirdeki GUNCEL indeksi. b_i her zaman a_i'nin
-  // solunda kalacagi icin arama ust siniri olarak bunu kullaniyoruz.
+  // pos[i] is the CURRENT index of a_i in the chain. b_i always ends up to the
+  // left of a_i, so this index is the upper bound of b_i's search.
   std::vector<size_t> pos(m);
   for (size_t i = 0; i < m; ++i) {
     pos[i] = i + 1;
   }
 
-  // Jacobsthal sayilari: 1, 3, 5, 11, 21, 43...  t(k+1) = t(k) + 2*t(k-1)
+  // Jacobsthal numbers: 1, 3, 5, 11, 21, 43...  t(k+1) = t(k) + 2*t(k-1)
   size_t prev = 1;
   size_t curr = 3;
   while (prev < m) {
     size_t last = curr < m ? curr : m;
-    for (size_t k = last; k > prev; --k) {  // grup icinde geriye dogru
+    for (size_t k = last; k > prev; --k) {  // each group is walked backwards
       size_t i = k - 1;
       size_t p = binarySearchVector(chain, pend[i], pos[i]);
       chain.insert(chain.begin() + static_cast<ptrdiff_t>(p), pend[i]);
@@ -133,10 +134,11 @@ void PmergeMe::insertPendVector(std::vector<int>& chain,
 }
 
 // Ford-Johnson (merge-insertion):
-//   1) elemanlari ikiserli esle, her esin buyugunu belirle
-//   2) buyukleri AYNI algoritmayla sirala (ozyineleme)
-//   3) sirali her buyuge esini geri bagla
-//   4) kucukleri Jacobsthal sirasiyla ikili aramayla zincire yerlestir
+//   1) pair the elements up and find the larger value of each pair
+//   2) sort the larger values with the SAME algorithm (recursion)
+//   3) reattach every sorted larger value to its partner
+//   4) insert the smaller values into the chain by binary search, in
+//      Jacobsthal order
 void PmergeMe::sortVector(std::vector<int>& v) {
   if (v.size() < 2) {
     return;
@@ -145,7 +147,7 @@ void PmergeMe::sortVector(std::vector<int>& v) {
   bool hasOdd = (v.size() % 2 != 0);
   int odd = hasOdd ? v.back() : 0;
 
-  // 1) (buyuk, kucuk) ikilileri
+  // 1) (larger, smaller) pairs
   std::vector<std::pair<int, int> > pairs;
   for (size_t i = 0; i + 1 < v.size(); i += 2) {
     if (v[i] > v[i + 1]) {
@@ -155,16 +157,16 @@ void PmergeMe::sortVector(std::vector<int>& v) {
     }
   }
 
-  // 2) Buyukler ana zinciri olusturur; onlari ozyinelemeli sirala
+  // 2) The larger values form the main chain; sort it recursively
   std::vector<int> chain;
   for (size_t i = 0; i < pairs.size(); ++i) {
     chain.push_back(pairs[i].first);
   }
   sortVector(chain);
 
-  // 3) Siralama esleri bozdu; her buyugun kucugunu geri bagla.
-  //    Buyugun zincirdeki yeri ikili aramayla bulunur; o yer doluysa
-  //    (ayni degerden birden fazla varsa) bir saga kayilir.
+  // 3) Sorting split the pairs up; give every larger value its partner back.
+  //    Its slot in the chain is found by binary search; if that slot is
+  //    already taken (the same value appears more than once), step right.
   std::vector<int> pend(pairs.size(), 0);
   std::vector<bool> taken(chain.size(), false);
   for (size_t j = 0; j < pairs.size(); ++j) {
@@ -176,10 +178,11 @@ void PmergeMe::sortVector(std::vector<int>& v) {
     pend[k] = pairs[j].second;
   }
 
-  // 4) Kucukleri yerlestir
+  // 4) Insert the smaller values
   insertPendVector(chain, pend);
 
-  // 5) Es bulamayan tek eleman varsa tum zincirde aranarak eklenir
+  // 5) With an odd count, the leftover element has no partner: it is
+  //    searched for in the whole chain
   if (hasOdd) {
     size_t p = binarySearchVector(chain, odd, chain.size());
     chain.insert(chain.begin() + static_cast<ptrdiff_t>(p), odd);
@@ -188,9 +191,9 @@ void PmergeMe::sortVector(std::vector<int>& v) {
   v = chain;
 }
 
-// Buradan asagisi yukaridaki uc fonksiyonun std::deque ikizi. Subject
-// "algoritmayi her container icin ayri implemente et" dedigi icin ortak
-// bir sablona indirgenmedi; tekrar bilincli.
+// Everything below is the std::deque twin of the three functions above. The
+// subject advises implementing the algorithm separately for each container,
+// so they were not merged into one template; the duplication is deliberate.
 
 size_t PmergeMe::binarySearchDeque(const std::deque<int>& chain, int value,
                                    size_t hi) const {
@@ -291,7 +294,8 @@ void PmergeMe::run() {
   }
   std::cout << std::endl;
 
-  // Sureye kopyalama da dahil: subject "veri yonetimi de dahil" diyor.
+  // The copy is part of the measured time: the subject says the data
+  // management counts as well as the sorting.
   double start = nowMicroseconds();
   std::vector<int> v(_vec);
   sortVector(v);
