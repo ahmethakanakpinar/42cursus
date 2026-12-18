@@ -4,7 +4,7 @@
 #include <map>
 #include <string>
 
-// It maintains the Bitcoin exchange rate database and processes "date | value" rows.
+// Holds the Bitcoin exchange rate database and evaluates "date | value" lines.
 class BitcoinExchange {
  public:
   BitcoinExchange();
@@ -12,15 +12,16 @@ class BitcoinExchange {
   BitcoinExchange& operator=(const BitcoinExchange& other);
   ~BitcoinExchange();
 
-  // The data.csv file is read and the _rates map is filled.
+  // Reads data.csv into _rates. Returns false if the file cannot be opened.
   bool loadDatabase(const std::string& path);
 
-  // Processes a single line from the input file and writes the result (or error) to the output.
+  // Evaluates one line of the input file and prints the result or an error.
   void processLine(const std::string& line) const;
 
  private:
-  // Key: "YYYY-MM-DD", value: current day's rate.
-  // Since the map is sorted, the search for "nearest sub-date" takes O(log n).
+  // Key: "YYYY-MM-DD", value: that day's rate. std::map keeps its keys sorted
+  // (and these dates sort correctly as strings), so the closest earlier date
+  // is found in O(log n).
   std::map<std::string, double> _rates;
 
   bool findRate(const std::string& date, double& rate) const;

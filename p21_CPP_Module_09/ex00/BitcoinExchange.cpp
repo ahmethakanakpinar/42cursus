@@ -3,10 +3,11 @@
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 
-// Removes spaces at the beginning and end of words.
+// Removes leading and trailing whitespace.
 static std::string trim(const std::string& s) {
   size_t start = 0;
   while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) {
@@ -19,7 +20,7 @@ static std::string trim(const std::string& s) {
   return s.substr(start, end - start);
 }
 
-// Is it in the format "YYYY-MM-DD" and is it a real day on the calendar?
+// Is the date in "YYYY-MM-DD" format and a real calendar day (leap years included)?
 static bool isValidDate(const std::string& date) {
   if (date.size() != 10 || date[4] != '-' || date[7] != '-') {
     return false;
@@ -47,7 +48,7 @@ static bool isValidDate(const std::string& date) {
   return day <= maxDay;
 }
 
-// Is it all digits? "1.2" -> true, "1.2abc" / "abc" / "" -> false
+// Is the whole string a number? "1.2" -> true, "1.2abc" / "abc" / "" -> false
 static bool parseValue(const std::string& s, double& value) {
   std::istringstream iss(s);
   iss >> value;
@@ -72,8 +73,9 @@ BitcoinExchange& BitcoinExchange::operator=(const BitcoinExchange& other) {
 
 BitcoinExchange::~BitcoinExchange() {}
 
-// The data.csv format is: "YYYY-MM-DD,kur". Corrupted lines are silently skipped;
-// The entry is automatically eliminated because the "date" in the title is not a valid date.
+// data.csv lines look like "YYYY-MM-DD,rate". Malformed lines are skipped
+// silently; the header line is dropped the same way, since "date" is not a
+// valid date.
 bool BitcoinExchange::loadDatabase(const std::string& path) {
   std::ifstream file(path.c_str());
   if (!file) {
@@ -111,7 +113,7 @@ void BitcoinExchange::processLine(const std::string& line) const {
     return;
   }
 
- // There must be exactly one '|'.
+  // There must be exactly one '|'.
   size_t sep = trimmed.find('|');
   if (sep == std::string::npos ||
       trimmed.find('|', sep + 1) != std::string::npos) {
@@ -123,7 +125,7 @@ void BitcoinExchange::processLine(const std::string& line) const {
   std::string valueStr = trim(trimmed.substr(sep + 1));
 
   if (date == "date" && valueStr == "value") {
-    return;  // title line
+    return;  // header line
   }
 
   if (!isValidDate(date)) {
@@ -151,16 +153,19 @@ void BitcoinExchange::processLine(const std::string& line) const {
     return;
   }
 
-  std::cout << date << " => " << value << " = " << (value * rate) << std::endl;
+  // Up to 10 significant digits: large results such as 1000 * 47115.93 print
+  // as 47115930 instead of the default 4.71159e+07.
+  std::cout << std::setprecision(10) << date << " => " << value << " = "
+            << (value * rate) << std::endl;
 }
 
-// If the date is not available in the database, the closest earlier date will be used.
+// If the date is not in the database, the closest earlier date is used.
 bool BitcoinExchange::findRate(const std::string& date, double& rate) const {
-  // upper_bound: The first record that is EXACTLY larger than date. Going back one step
-  // We find the largest date less than or equal to the date (exact match or lower neighbor) from the date.
+  // upper_bound returns the first entry strictly after date; one step back is
+  // the last entry <= date, i.e. the exact match or the closest earlier date.
   std::map<std::string, double>::const_iterator it = _rates.upper_bound(date);
   if (it == _rates.begin()) {
-    return false;  // A day even before the oldest date in the database
+    return false;  // date is earlier than the oldest entry in the database
   }
   --it;
   rate = it->second;
