@@ -1,14 +1,15 @@
 #include "RPN.hpp"
 
 #include <cctype>
+#include <climits>
 #include <sstream>
 
-// Token tek haneli bir sayi mi? (subject: sayilar her zaman 10'dan kucuk)
+// Is the token a single digit? (subject: input numbers are always below 10)
 static bool isNumberToken(const std::string& token) {
   return token.size() == 1 && std::isdigit(static_cast<unsigned char>(token[0]));
 }
 
-// Token destekledigimiz dort operatorden biri mi?
+// Is the token one of the four supported operators?
 static bool isOperatorToken(const std::string& token) {
   if (token.size() != 1) {
     return false;
@@ -31,7 +32,9 @@ RPN& RPN::operator=(const RPN& other) {
 RPN::~RPN() {}
 
 bool RPN::evaluate(const std::string& expr, int& result) {
-  _values = std::stack<int>();  // ayni nesne tekrar kullanilabilsin
+  while (!_values.empty()) {  // start empty so the same object can be reused
+    _values.pop();
+  }
 
   std::istringstream iss(expr);
   std::string token;
@@ -42,14 +45,14 @@ bool RPN::evaluate(const std::string& expr, int& result) {
       continue;
     }
     if (!isOperatorToken(token)) {
-      return false;  // tanimsiz token: harf, parantez, cok haneli sayi...
+      return false;  // unknown token: letter, bracket, multi-digit number...
     }
     if (!applyOperator(token[0])) {
-      return false;  // yeterli operand yok ya da sifira bolme
+      return false;  // not enough operands, division by zero or overflow
     }
   }
 
-  // Gecerli bir ifadenin sonunda yiginda tek bir sonuc kalir.
+  // A valid expression leaves exactly one value on the stack.
   if (_values.size() != 1) {
     return false;
   }
@@ -58,14 +61,14 @@ bool RPN::evaluate(const std::string& expr, int& result) {
   return true;
 }
 
-// Yigindan iki operand ceker, islemi uygular, sonucu geri iter.
-// Buraya sadece isOperatorToken'dan gecmis bir karakter gelebilir.
+// Pops two operands, applies the operator and pushes the result back.
+// Only a character that passed isOperatorToken() can get here.
 bool RPN::applyOperator(char op) {
   if (_values.size() < 2) {
     return false;
   }
 
-  // Dikkat: once cekilen tepedeki deger sagdaki operand.
+  // Careful: the value popped first (the top) is the right-hand operand.
   int rhs = _values.top();
   _values.pop();
   int lhs = _values.top();
@@ -75,14 +78,22 @@ bool RPN::applyOperator(char op) {
     return false;
   }
 
+  // Computed in long so a result that does not fit in an int is rejected
+  // instead of overflowing (INT_MIN / -1 would even crash with SIGFPE).
+  long value;
   if (op == '+') {
-    _values.push(lhs + rhs);
+    value = static_cast<long>(lhs) + rhs;
   } else if (op == '-') {
-    _values.push(lhs - rhs);
+    value = static_cast<long>(lhs) - rhs;
   } else if (op == '*') {
-    _values.push(lhs * rhs);
+    value = static_cast<long>(lhs) * rhs;
   } else {
-    _values.push(lhs / rhs);
+    value = static_cast<long>(lhs) / rhs;
   }
+
+  if (value < INT_MIN || value > INT_MAX) {
+    return false;
+  }
+  _values.push(static_cast<int>(value));
   return true;
 }
